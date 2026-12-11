@@ -14,3 +14,10 @@ Plain static site, no build step. Vercel settings: Framework preset "Other", no 
 ## Files
 - index.html, rules.js: app and multilingual rules. catalogue/*.json: Open Food Facts snapshot 11/12/2026 (ODbL; keep the attribution in the app footer), with verdicts precomputed per diet.
 - ocr/: tesseract.js 6.0.1 (worker.min.js patched: `t.data` → `t.code` in initialize), language data as ocr/lang/<code>.wasm, zxing 0.21.3 for barcodes.
+
+## Security
+- No accounts, no server, no API keys, no cookies. Nothing personal is collected.
+- All text from labels, the catalogue, Open Food Facts and saved products is escaped before it is shown (no HTML injection). Saved thumbnails must be plain image data.
+- vercel.json sets a strict Content-Security-Policy (only this site's own scripts; network only to this site and world.openfoodfacts.org; no framing), plus nosniff, no-referrer, HSTS, and a Permissions-Policy that turns off camera, microphone and location access. Photos come from the phone's own picker or camera app, so the page never gets live camera access.
+- No third-party CDN scripts: Tesseract and ZXing are bundled at pinned versions.
+- localStorage holds only the diet choice, settings and checked products on that phone.
