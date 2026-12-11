@@ -21,3 +21,12 @@ Plain static site, no build step. Vercel settings: Framework preset "Other", no 
 - vercel.json sets a strict Content-Security-Policy (only this site's own scripts; network only to this site and world.openfoodfacts.org; no framing), plus nosniff, no-referrer, HSTS, and a Permissions-Policy that turns off camera, microphone and location access. Photos come from the phone's own picker or camera app, so the page never gets live camera access.
 - No third-party CDN scripts: Tesseract and ZXing are bundled at pinned versions.
 - localStorage holds only the diet choice, settings and checked products on that phone.
+
+## Data sources
+| Source | What | Licence / terms | How it is used |
+|---|---|---|---|
+| Open Food Facts | Food products worldwide | ODbL (attribution, share-alike) | Bundled snapshot (catalogue/*.json) plus live search and barcode lookup from the browser |
+| USDA FoodData Central | US branded foods with ingredients | Public domain (CC0) | Server lookup `api/usda.js` (search and barcode). Set `USDA_API_KEY` in Vercel (free key: https://fdc.nal.usda.gov/api-key-signup) |
+| Barnivore | Vegan status of beer, wine, spirits | Reuse allowed with date copied and a link back (barnivore.com/terms#reuse) | Wine snapshot (catalogue/wine.json, copied 03/02/2026 via github.com/georift/barnivore-data) plus live search via `api/barnivore.js` |
+
+Not included: V-Label, Vegan Society and Vegetarian Society product lists (no open licence for reuse). Their logos are still picked up from Open Food Facts labels and from the label photo.

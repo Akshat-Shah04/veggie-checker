@@ -16,21 +16,32 @@ const LANGS = [
   ['eng', 'English', 'eng'], ['deu', 'Deutsch', 'eng+deu'], ['fra', 'Français', 'eng+fra'], ['ita', 'Italiano', 'eng+ita'],
   ['spa', 'Español', 'eng+spa'], ['por', 'Português', 'eng+por'], ['nld', 'Nederlands', 'eng+nld']
 ];
+const THEME_COL = { dark: '#000000', light: '#F2F2F7' };
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', THEME_COL[t]);
+}
 const S = {
   view: 'scan', diet: store.get('diet', null), traces: store.get('traces', false), lang: store.get('lang', 'auto'),
   photos: [], typing: false, typed: '', busy: false, status: '', pct: 0, error: '',
   current: null, filter: 'match', editingDiet: false,
+  theme: store.get('theme', 'dark') === 'light' ? 'light' : 'dark', online: null, onlineBusy: false, onlineMsg: '',
   catCountry: store.get('catCountry', 'in'), catQuery: '', catFilter: 'match', catShown: 50, catBusy: false, catMsg: ''
 };
-const COUNTRIES = [['in', 'India'], ['gb', 'UK'], ['us', 'USA'], ['de', 'Germany'], ['fr', 'France'], ['it', 'Italy'], ['es', 'Spain'], ['nl', 'Netherlands']];
+const COUNTRIES = [['in', 'India'], ['gb', 'UK'], ['us', 'USA'], ['de', 'Germany'], ['fr', 'France'], ['it', 'Italy'], ['es', 'Spain'], ['nl', 'Netherlands'], ['wine', 'Wine (Barnivore)']];
 const DIET_IX = { veg: 0, egg: 1, vegan: 2, jain: 3, pesc: 4 };
 const VCODE = { o: 'ok', n: 'no', m: 'maybe', u: 'unread' };
 const CAT = {};
+// Barnivore lists vegan status only. "Not vegan" wine is usually fined with isinglass (fish), gelatin, egg white or milk, so for non-vegans it is Unsure.
+function drinkRec(x) {
+  return { c: String(x.c), n: String(x.n || ''), b: String(x.b || ''), i: '', l: [], v: x.ve ? 'ooooo' : 'mmnmm', src: 'barnivore', u: String(x.u || ''), loc: String(x.loc || ''), ve: !!x.ve, date: x.date || '03/02/2026' };
+}
 async function loadCountry(cc) {
   if (CAT[cc]) return CAT[cc];
   const r = await fetch('catalogue/' + cc + '.json');
   if (!r.ok) throw new Error('Could not load the catalogue.');
-  CAT[cc] = await r.json();
+  const data = await r.json();
+  CAT[cc] = cc === 'wine' ? data.map(drinkRec) : data;
   return CAT[cc];
 }
 let sample = null, sampleImages = false;
@@ -61,6 +72,8 @@ function vDiet() {
     <button class="row" role="radio" aria-checked="${id === cur}" data-pick="${id}"><span class="t"><span>${esc(d.name)}</span><small>${esc(d.rule)}</small></span>
     ${id === cur ? '<svg class="check" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9" fill="none" stroke="var(--g)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>`).join('')}
   </div>
+  <h2>Appearance</h2>
+  <div class="group" style="padding:12px 14px"><div class="seg" role="group" aria-label="Appearance"><button aria-pressed="${S.theme === 'dark'}" data-theme-pick="dark">Dark</button><button aria-pressed="${S.theme === 'light'}" data-theme-pick="light">Light</button></div></div>
   <h2>Options</h2>
   <div class="group"><div class="row" style="cursor:default"><span class="t"><span>Warn on “may contain traces”</span><small>Treat shared-factory warnings as Unsure.</small></span>
   <button class="switch" role="switch" aria-checked="${S.traces}" aria-label="Warn on may contain traces" data-act="traces"></button></div></div>
@@ -79,7 +92,7 @@ function vScan() {
     <span class="corner" style="left:16px;bottom:16px;border-right:0;border-top:0;border-bottom-left-radius:10px"></span><span class="corner" style="right:16px;bottom:16px;border-left:0;border-top:0;border-bottom-right-radius:10px"></span></div>
   ${S.busy ? `<div class="group" style="padding:16px" role="status" aria-live="polite"><b>${esc(S.status)}</b><div class="prog"><i style="width:${Math.round(S.pct * 100)}%"></i></div></div>` : `
   <div class="two">
-    <label class="btn file"><input type="file" accept="image/*" capture="environment" data-in="cam" aria-label="Take photo"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="#fff" stroke-width="2"/></svg>Take photo</label>
+    <label class="btn file"><input type="file" accept="image/*" capture="environment" data-in="cam" aria-label="Take photo"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>Take photo</label>
     <label class="btn ghost file"><input type="file" accept="image/*" multiple data-in="lib" aria-label="Upload photos">Upload photo</label>
   </div>
   ${ph.length ? `<div class="thumbs">${ph.map((p, i) => `<div><img src="${safeBlob(p.url)}" alt="Photo ${i + 1}"><button data-rm="${i}" aria-label="Remove photo ${i + 1}">×</button></div>`).join('')}</div>
@@ -96,8 +109,21 @@ function vScan() {
 }
 
 const statusWord = { no: 'Not for you', maybe: 'Unsure', trace: 'May contain', ok: 'Fine', note: 'Not checkable' };
+function vDrink(c) {
+  const ok = c.ve === true, unknown = c.ve == null;
+  const v = ok ? 'ok' : unknown ? 'maybe' : S.diet === 'vegan' ? 'no' : 'maybe';
+  const title = v === 'ok' ? R.DIETS[S.diet].ok : v === 'no' ? R.DIETS[S.diet].no : 'Unsure';
+  const reason = ok ? 'Barnivore lists it as vegan friendly, so no animal products are used in making it.' : unknown ? 'Barnivore has no confirmed answer for this one yet.' : S.diet === 'vegan' ? 'Barnivore lists it as not vegan.' : 'Barnivore lists it as not vegan. That usually means it was clarified with fish (isinglass), gelatin, egg white or milk; the listing does not say which.';
+  const link = /^\/[a-z0-9\/._-]+$/i.test(c.u || '') ? 'https://www.barnivore.com' + c.u : 'https://www.barnivore.com';
+  return `<div class="band ${v}"><div class="top"><button class="btn link" style="width:auto;color:inherit;padding:0" data-act="back" aria-label="Back">‹ ${S.from === 'products' ? 'My products' : 'Catalogue'}</button><span style="font-size:15px">Checked for <b>${esc(R.DIETS[S.diet].name)}</b></span></div>
+    <div class="verdict">${mark(v, 76)}<div><span style="font-size:15px">${esc(c.name)}</span><b>${esc(title)}</b></div></div><p class="reason">${esc(reason)}</p></div>
+  <h2>Source</h2><div class="group" style="padding:12px 14px"><p>Barnivore vegan alcohol directory${c.loc ? ' · ' + esc(c.loc) : ''}</p><p class="sub" style="margin-top:4px">Copied ${esc(c.date || '')}. Check the latest answer on <a href="${esc(link)}" target="_blank" rel="noopener">Barnivore</a>.</p></div>
+  <div class="two" style="margin-top:16px"><button class="btn ghost" data-act="back">Back to catalogue</button><button class="btn" data-act="save-cat">Save to My products</button></div>`;
+}
+
 function vResult() {
   const c = S.current;
+  if (c.src === 'barnivore') return vDrink(c);
   const r = R.evaluate({ text: c.text, translation: c.translation, mark: c.mark, diet: S.diet, warnTraces: S.traces, aiFlags: c.aiFlags, otherMarks: c.otherMarks });
   const sev = { meat: 0, fish: 1, insect: 2, egg: 3 }; const bad = r.items.filter((i) => i.status === 'no' || i.status === 'maybe').sort((a, b) => ((a.status === 'no' ? 0 : 10) + (sev[a.kind] ?? 5)) - ((b.status === 'no' ? 0 : 10) + (sev[b.kind] ?? 5)));
   const other = r.items.filter((i) => i.status !== 'no' && i.status !== 'maybe');
@@ -119,14 +145,18 @@ function vResult() {
     <textarea id="rtext" aria-label="Ingredients text">${esc(c.text)}</textarea>
     ${c.translation ? `<p class="sub" style="margin:8px 4px">English: ${esc(c.translation)}</p>` : ''}
     <button class="btn ghost" style="margin-top:8px" data-act="recheck">Check again</button></details>
-  ${c.fromCat ? `<div class="two" style="margin-top:16px"><button class="btn ghost" data-act="back">Back to catalogue</button><button class="btn" data-act="save-cat">Save to My products</button></div><p class="foot">From Open Food Facts${c.code ? ', barcode ' + esc(c.code) : ''}. Check the green or brown mark on the pack and tap it above.</p>`
+  ${c.fromCat ? `<div class="two" style="margin-top:16px"><button class="btn ghost" data-act="back">Back to catalogue</button><button class="btn" data-act="save-cat">Save to My products</button></div><p class="foot">From ${esc(c.srcName || 'Open Food Facts')}${c.code && /^\d+$/.test(c.code) ? ', barcode ' + esc(c.code) : ''}. Check the green or brown mark on the pack and tap it above.</p>`
   : `<div class="two" style="margin-top:16px"><button class="btn ghost" data-act="delete">Delete</button><button class="btn" data-act="new">Scan another</button></div>`}
   <p class="foot">Based only on what the label says. Recipes change, and some sources (such as E471) are never printed. When it matters, ask the maker.</p>`;
 }
 
+function drinkVerdict(p) {
+  const v = p.ve === true ? 'ok' : p.ve == null ? 'maybe' : S.diet === 'vegan' ? 'no' : 'maybe';
+  return { verdict: v, title: v === 'ok' ? R.DIETS[S.diet].ok : v === 'no' ? R.DIETS[S.diet].no : 'Unsure' };
+}
 function vProducts() {
   const list = store.get('products', []);
-  const rows = list.map((p) => ({ p, r: R.evaluate({ text: p.text, translation: p.translation, mark: p.mark, diet: S.diet, warnTraces: S.traces, aiFlags: p.aiFlags, otherMarks: p.otherMarks }) }));
+  const rows = list.map((p) => ({ p, r: p.src === 'barnivore' ? drinkVerdict(p) : R.evaluate({ text: p.text, translation: p.translation, mark: p.mark, diet: S.diet, warnTraces: S.traces, aiFlags: p.aiFlags, otherMarks: p.otherMarks }) }));
   const shown = S.filter === 'match' ? rows.filter((x) => x.r.verdict === 'ok') : rows;
   const col = { ok: 'var(--g)', no: 'var(--b)', maybe: 'var(--a)', unread: 'var(--a)' };
   return `<div class="top"><span class="brand">${mark('ok', 24)} Veggie Checker</span>${dietChip()}</div>
@@ -163,9 +193,9 @@ function vCatalogue() {
   ${!list ? `<div class="empty" role="status">${S.catBusy ? 'Loading products…' : 'Could not load products.'}</div>` : rows.length ? `<p class="sub" style="margin:0 4px 6px">${rows.length} product${rows.length === 1 ? '' : 's'}</p><div class="group">${rows.slice(0, S.catShown).map((p) => { const v = VCODE[p.v[ix]]; return `<button class="row" data-cat="${esc(p.c)}">
      <span class="t"><span>${esc(p.n)}</span><small>${esc(p.b || '')}${p.l && p.l.length ? ' · ' + esc(p.l.join(', ').replace(/-/g, ' ')) : ''}</small></span>
      <span style="font-size:14px;font-weight:600;color:${col[v]};white-space:nowrap">${esc(word[v])}</span></button>`; }).join('')}</div>
-     ${rows.length > S.catShown ? '<button class="btn link" data-act="cat-more">Show more</button>' : ''}`
-    : `<div class="empty">${q ? 'No product matches that search here. Try another country, or scan the label instead.' : 'No products in this list fit your diet.'}</div>`}
-  <p class="foot">Product data from <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> contributors (ODbL), snapshot of 11/12/2026. Recipes change: check the pack before you buy. The veg mark is not in this data.</p>`;
+     ${rows.length > S.catShown ? '<button class="btn link" data-act="cat-more">Show more</button>' : ''}` + vOnline(q)
+    : `<div class="empty">${q ? 'No product matches that search in this list.' : 'No products in this list fit your diet.'}</div>` + vOnline(q)}
+  <p class="foot">Product data from <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> contributors (ODbL), snapshot of 11/12/2026. Wine from <a href="https://www.barnivore.com" target="_blank" rel="noopener">Barnivore</a>, copied 03/02/2026. US branded foods from USDA FoodData Central (public domain). Recipes change: check the pack before you buy. The veg mark is not in this data.</p>`;
 }
 
 function render() {
@@ -294,6 +324,8 @@ document.addEventListener('click', (ev) => {
   if (!t) return;
   const d = t.dataset;
   if (d.tab) { S.view = d.tab; S.current = null; render(); window.scrollTo(0, 0); if (d.tab === 'catalogue') ensureCountry(); return; }
+  if (d.themePick) { S.theme = d.themePick === 'light' ? 'light' : 'dark'; store.set('theme', S.theme); applyTheme(S.theme); render(); return; }
+  if (d.online != null && d.online !== '') { const p = (S.online || [])[+d.online]; if (p) openCat(p); return; }
   if (d.catfilter) { S.catFilter = d.catfilter; S.catShown = 50; render(); return; }
   if (d.cat) { const p = (CAT[S.catCountry] || []).find((x) => x.c === d.cat) || Object.values(CAT).flat().find((x) => x.c === d.cat); if (p) openCat(p); return; }
   if (d.pick) { S.dietDraft = d.pick; render(); return; }
@@ -312,6 +344,8 @@ document.addEventListener('click', (ev) => {
       S.typed = ''; S.typing = false; S.from = 'scan'; S.view = 'result'; render(); window.scrollTo(0, 0); break; }
     case 'read': runRead(); break;
     case 'cat-more': S.catShown += 50; render(); break;
+    case 'online': { const q = S.catQuery.trim(); if (q.length < 3) break; S.onlineBusy = true; S.onlineMsg = ''; render();
+      searchOnline(q).then(({ out, reached }) => { S.online = out; S.onlineBusy = false; S.onlineMsg = reached ? '' : 'Online search is not available on this test page. It works once the app is hosted on Vercel.'; if (!reached) S.online = null; if (S.view === 'catalogue') render(); }); break; }
     case 'save-cat': { const c = S.current; c.id = 'p' + Date.now(); c.at = Date.now(); c.fromCat = false; saveCurrent(c); S.from = 'products'; render(); break; }
     case 'recheck': S.current.text = $('#rtext').value; S.current.translation = ''; S.current.aiFlags = []; if (!S.current.fromCat) saveCurrent(S.current); render(); break;
     case 'back': S.view = S.from || 'scan'; S.current = null; render(); window.scrollTo(0, 0); break;
@@ -322,7 +356,7 @@ document.addEventListener('click', (ev) => {
 let typingTimer = null;
 document.addEventListener('input', (ev) => {
   if (ev.target.id !== 'cq') return;
-  S.catQuery = ev.target.value; S.catShown = 50;
+  S.catQuery = ev.target.value; S.catShown = 50; S.online = null; S.onlineMsg = '';
   clearTimeout(typingTimer);
   typingTimer = setTimeout(() => { const pos = ev.target.selectionStart; render(); const el = $('#cq'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} } }, 250);
 });
@@ -332,8 +366,41 @@ async function ensureCountry() {
   try { await loadCountry(S.catCountry); } catch (e) { S.catMsg = e.message; }
   S.catBusy = false; if (S.view === 'catalogue') render();
 }
+function vOnline(q) {
+  if (!q || q.length < 3) return '';
+  const ix = DIET_IX[S.diet];
+  const col = { o: 'var(--g)', n: 'var(--b)', m: 'var(--a)', u: 'var(--a)' };
+  const word = { o: R.DIETS[S.diet].ok, n: R.DIETS[S.diet].no, m: 'Unsure', u: 'No ingredients' };
+  return `<h2>Online</h2>${S.online ? (S.online.length ? `<div class="group">${S.online.map((p, k) => `<button class="row" data-online="${k}"><span class="t"><span>${esc(p.n)}</span><small>${esc(p.b || '')} · ${esc(p.srcName)}</small></span><span style="font-size:14px;font-weight:600;color:${col[p.v[ix]]};white-space:nowrap">${esc(word[p.v[ix]])}</span></button>`).join('')}</div>` : '<p class="sub" style="margin:0 4px">Nothing found online either.</p>') : ''}
+  ${S.onlineMsg ? `<p class="sub" role="status" style="margin:6px 4px">${esc(S.onlineMsg)}</p>` : ''}
+  <button class="btn ghost" style="margin-top:8px" data-act="online" ${S.onlineBusy ? 'disabled' : ''}>${S.onlineBusy ? 'Searching…' : 'Search online: Open Food Facts, USDA, Barnivore'}</button>`;
+}
+const DIETS_ORDER = ['veg', 'egg', 'vegan', 'jain', 'pesc'];
+const VC = { ok: 'o', no: 'n', maybe: 'm', unread: 'u' };
+function verdicts(text, labels) { return DIETS_ORDER.map((d) => VC[R.evaluate({ text, mark: 'unclear', diet: d, otherMarks: labels || [] }).verdict]).join(''); }
+async function getJSON(url, ms) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms || 9000);
+  try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) return null; return await r.json(); } catch (e) { return null; } finally { clearTimeout(t); }
+}
+const str = (x, n) => String(x == null ? '' : x).slice(0, n);
+async function searchOnline(q) {
+  const out = [];
+  const [off, usda, bv] = await Promise.all([
+    getJSON('https://world.openfoodfacts.org/cgi/search.pl?search_simple=1&json=1&page_size=15&fields=code,product_name,brands,ingredients_text,labels_tags&search_terms=' + encodeURIComponent(q)),
+    getJSON('/api/usda?q=' + encodeURIComponent(q)),
+    getJSON('/api/barnivore?q=' + encodeURIComponent(q))
+  ]);
+  ((off && off.products) || []).filter((p) => p && p.product_name).slice(0, 15).forEach((p) => {
+    const labels = (p.labels_tags || []).filter((x) => /vegan|vegetarian/.test(x)).map((x) => str(x, 60).replace(/^[a-z]{2}:/, '').replace(/-/g, ' '));
+    out.push({ c: str(p.code, 20), n: str(p.product_name, 90), b: str(p.brands, 40).split(',')[0], i: str(p.ingredients_text, 1500), l: labels, v: p.ingredients_text ? verdicts(str(p.ingredients_text, 1500), labels) : 'uuuuu', src: 'off', srcName: 'Open Food Facts (live)' });
+  });
+  ((usda && usda.items) || []).slice(0, 15).forEach((p) => out.push({ c: str(p.gtin || p.id, 20), n: str(p.name, 90), b: str(p.brand, 40), i: str(p.ingredients, 1500), l: [], v: p.ingredients ? verdicts(str(p.ingredients, 1500)) : 'uuuuu', src: 'usda', srcName: 'USDA FoodData Central' }));
+  ((bv && bv.items) || []).slice(0, 15).forEach((p) => { const ve = p.status === 'vegan' ? true : p.status === 'not' ? false : null; out.push({ c: 'bvlive' + str(p.id, 12), n: str(p.name, 90), b: str(p.country, 30) + (p.type ? ' · ' + str(p.type, 20) : ''), i: '', l: [], v: ve === true ? 'ooooo' : ve === false ? 'mmnmm' : 'mmmmm', src: 'barnivore', srcName: 'Barnivore (live)', ve, u: str(p.path, 120), loc: str(p.country, 30), date: new Date().toLocaleDateString('en-GB') }); });
+  return { out, reached: !!(off || usda || bv) };
+}
+
 function openCat(p) {
-  S.current = { id: 'cat-' + p.c, at: Date.now(), text: p.i, translation: '', name: p.n + (p.b ? ' (' + p.b + ')' : ''), language: '', mark: 'unclear', markBy: 'catalogue', otherMarks: (p.l || []).map((x) => x.replace(/-/g, ' ')), aiFlags: [], thumb: '', fromCat: true, code: p.c };
+  S.current = { id: 'cat-' + p.c, at: Date.now(), text: p.i, translation: '', name: p.n + (p.b ? ' (' + p.b + ')' : ''), language: '', mark: 'unclear', markBy: 'catalogue', otherMarks: (p.l || []).map((x) => x.replace(/-/g, ' ')), aiFlags: [], thumb: '', fromCat: true, code: p.c, src: p.src || 'off', srcName: p.srcName || 'Open Food Facts', ve: p.ve, u: p.u, loc: p.loc, date: p.date };
   S.from = 'catalogue'; S.view = 'result'; render(); window.scrollTo(0, 0);
 }
 // Live Open Food Facts lookup. Works when the app is hosted on its own address; the Claude test page blocks it, so it quietly returns null there.
@@ -347,7 +414,7 @@ async function liveLookup(code) {
     const p = j && j.product;
     if (!p || !p.ingredients_text) return null;
     return { c: String(p.code || code), n: String(p.product_name || 'Product ' + code).slice(0, 90), b: String(p.brands || '').split(',')[0].slice(0, 40), i: String(p.ingredients_text).slice(0, 1500),
-      l: (p.labels_tags || []).filter((x) => /vegan|vegetarian/.test(x)).map((x) => String(x).replace(/^[a-z]{2}:/, '')).slice(0, 4), live: true };
+      l: (p.labels_tags || []).filter((x) => /vegan|vegetarian/.test(x)).map((x) => String(x).replace(/^[a-z]{2}:/, '')).slice(0, 4), live: true, src: 'off', srcName: 'Open Food Facts (live)' };
   } catch (e) { return null; }
 }
 let zxLoad = null;
@@ -367,12 +434,13 @@ async function readBarcode(file) {
     S.catMsg = 'Looking up ' + code + '…'; render();
     let hit = null;
     const variants = [code, code.replace(/^0+/, ''), code.padStart(13, '0')];
-    for (const [cc] of [[S.catCountry], ...COUNTRIES]) {
+    for (const [cc] of [[S.catCountry], ...COUNTRIES].filter(([x]) => x !== 'wine')) {
       const list = await loadCountry(cc).catch(() => []);
       hit = list.find((p) => variants.includes(p.c) || variants.includes(p.c.replace(/^0+/, '')));
       if (hit) break;
     }
     if (!hit) hit = await liveLookup(code);
+    if (!hit) { const u = await getJSON('/api/usda?barcode=' + encodeURIComponent(code)); const p = u && u.items && u.items[0]; if (p && p.ingredients) hit = { c: str(p.gtin || code, 20), n: str(p.name, 90), b: str(p.brand, 40), i: str(p.ingredients, 1500), l: [], src: 'usda', srcName: 'USDA FoodData Central' }; }
     if (hit) { S.catMsg = ''; openCat(hit); }
     else { S.catMsg = 'Barcode ' + code + ' is not in this catalogue yet. Scan the ingredients label instead.'; S.catQuery = ''; render(); }
   } catch (e) { S.catMsg = e.message || 'Could not read the barcode.'; render(); }
@@ -385,5 +453,6 @@ document.addEventListener('change', (ev) => {
   if (t.id === 'lang') { S.lang = t.value; store.set('lang', S.lang); }
   if (t.id === 'pname' && S.current) { S.current.name = t.value.trim().slice(0, 80); if (!S.current.fromCat) saveCurrent(S.current); }
 });
+applyTheme(S.theme);
 render();
 }
